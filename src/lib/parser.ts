@@ -24,7 +24,7 @@ export function parseCitationText(text: string): Partial<Citation> {
   const normalizedSingle = normalizedText.replace(/\s+/g, ' ');
   const gbt = parseGBT7714Style(normalizedSingle);
   if (gbt) {
-    return fillPublishPlace({ id, language: 'zh', rawText: normalizedSingle, ...gbt });
+    return fillPublishPlace({ id, language: detectLanguage(normalizedSingle), rawText: normalizedSingle, ...gbt });
   }
 
   const language = detectLanguage(normalizedText);
@@ -196,12 +196,23 @@ function parseGBT7714Style(text: string): Partial<Citation> | null {
   const type = gbtTagToType(typeTag);
   const result: Partial<Citation> = { type, title, authors };
 
-  if (type === 'thesis') {
+  // 析出文献：[X]//专著责任者.专著题名.出版地:出版者,年:页码
+  // 旧式写法没有 //，靠宿主题名自带的 [C]/[M] 标识识别
+  const isAnalytic = typeTag !== 'C' && (
+    /^\/\//.test(afterTag) ||
+    (['A', 'M', 'G', 'J'].includes(typeTag) && /\[[A-Z/]+\]/.test(afterTag))
+  );
+
+  if (isAnalytic) {
+    result.type = 'chapter';
+    Object.assign(result, parseAnalyticHost(afterTag.replace(/^\/\//, '')));
+  } else if (type === 'thesis') {
     // 学位论文：提取 thesisType
     const thesisTypeMatch = /博士|硕士|本科/.exec(afterTag + ' ' + title);
     if (thesisTypeMatch) {
       result.thesisType = thesisTypeMatch[0] + '学位论文';
-    } else {
+    } else if (detectLanguage(afterTag + ' ' + title) === 'zh') {
+      // 英文学位论文的引文里不该出现中文的「学位论文」
       result.thesisType = '学位论文';
     }
     // 地点:学校,年份
@@ -281,13 +292,15 @@ function parseGBT7714Style(text: string): Partial<Citation> | null {
     const pageMatch = /[:：]\s*(\d[\d\-—~]*)/.exec(pubPart)
     if (pageMatch) result.pages = pageMatch[1]
   } else if (type === 'journal') {
-    const journalMatch = /^([^,，]+)[,，]\s*(\d{4})[,，]?\s*(?:第?(\d+)卷)?[,，]?\s*[(（]?(?:第?(\d+)[期号]?)[)）]?\s*[:：]\s*(\d[\d\-—~]*)/.exec(afterTag);
+    // 卷号两种写法：「第3卷」「3卷」，或紧贴括号的裸数字「125(2)」
+    const journalMatch = /^([^,，]+)[,，]\s*(\d{4})[,，]?\s*(?:第?(\d+)卷|(\d+)\s*(?=[(（]))?[,，]?\s*[(（]?(?:第?(\d+)[期号]?)[)）]?\s*[:：]\s*(\d[\d\-—~]*)/.exec(afterTag);
     if (journalMatch) {
       result.journalName = journalMatch[1].replace(/^[.\s]+/, '').trim();
       result.publishYear = journalMatch[2];
-      if (journalMatch[3]) result.volumeNumber = journalMatch[3];
-      if (journalMatch[4]) result.issue = journalMatch[4];
-      if (journalMatch[5]) result.pages = journalMatch[5];
+      const volume = journalMatch[3] || journalMatch[4];
+      if (volume) result.volumeNumber = volume;
+      if (journalMatch[5]) result.issue = journalMatch[5];
+      if (journalMatch[6]) result.pages = journalMatch[6];
     } else {
       const nameMatch = /^([^,，]+)/.exec(afterTag);
       if (nameMatch) result.journalName = nameMatch[1].trim();
@@ -298,6 +311,12 @@ function parseGBT7714Style(text: string): Partial<Citation> | null {
       const pageMatch = /[:：]\s*(\d[\d\-—~]*)/.exec(afterTag);
       if (pageMatch) result.pages = pageMatch[1];
     }
+  } else if (type === 'archive') {
+    // 档案：题名[A].档案日期.卷宗号.藏所.
+    const [archiveDate, archiveNumber, archiveLocation] = afterTag.split(/[.。]/).map(s => s.trim()).filter(Boolean);
+    if (archiveDate) result.archiveDate = archiveDate;
+    if (archiveNumber) result.archiveNumber = archiveNumber;
+    if (archiveLocation) result.archiveLocation = archiveLocation;
   } else if (type === 'newspaper') {
     const nameMatch = /^([^,，]+)/.exec(afterTag);
     if (nameMatch) result.newspaperName = nameMatch[1].trim();
@@ -341,8 +360,42 @@ function gbtTagToType(tag: string): CitationType {
     case 'N': return 'newspaper';
     case 'C': return 'conference';
     case 'EB/OL': return 'electronic';
+    case 'A': return 'archive';
     default: return 'book';
   }
+}
+
+// ─── 析出文献的宿主信息 ────────────────────────────────────────────
+// 专著责任者. 专著题名. 出版地: 出版者, 年: 页码（出版地可省略）
+function parseAnalyticHost(rest: string): Partial<Citation> {
+  const withPlace = /^(.*?)[.。]\s*([^.,，:：]+?)[:：]\s*([^,，:：]+)[,，]\s*(\d{4})(?:\s*[:：]\s*(\d[\d\-—~]*))?[.。]?\s*$/.exec(rest);
+  const withoutPlace = /^(.*?)[.。]\s*([^.,，:：]+)[,，]\s*(\d{4})(?:\s*[:：]\s*(\d[\d\-—~]*))?[.。]?\s*$/.exec(rest);
+  const match = withPlace || withoutPlace;
+
+  let hostPart = rest;
+  const result: Partial<Citation> = {};
+  if (match) {
+    hostPart = match[1];
+    if (withPlace) {
+      result.publishPlace = match[2].trim();
+      result.publisher = match[3].trim();
+      result.publishYear = match[4];
+      result.pages = match[5];
+    } else {
+      result.publisher = match[2].trim();
+      result.publishYear = match[3];
+      result.pages = match[4];
+    }
+  }
+
+  const segments = hostPart.replace(/\[[A-Z/]+\]/g, '').split(/[.。]/).map(s => s.trim()).filter(Boolean);
+  if (segments.length >= 2) {
+    result.bookAuthors = segments[0].split(/[,，]/).map(name => name.trim()).filter(Boolean).map(name => ({ name }));
+    result.bookTitle = segments.slice(1).join('. ');
+  } else {
+    result.bookTitle = segments[0] || '';
+  }
+  return result;
 }
 
 // ─── 语言/类型检测 ────────────────────────────────────────────────
@@ -357,9 +410,12 @@ function detectType(text: string, lang: CitationLanguage): CitationType {
     if (/刻本|抄本|寫本|写本|影印本|活字本|重寫本|稿本/.test(text)) return 'ancient';
     if (/《[^》]+》.*?\d{4}年.*?第\d+期/.test(text)) return 'journal';
     if (/报.*?\d{4}年\d{1,2}月\d{1,2}日.*?第\d+版/.test(text)) return 'newspaper';
-    if (/学位论文|硕士论文|博士论文/.test(text)) return 'thesis';
-    if (/会议|论文集/.test(text)) return 'conference';
-    if (/档案|卷宗|编号/.test(text)) return 'archive';
+    // 学位论文/会议论文/档案只看题名以外的文字，避免《国际会议史》《明清档案概论》被题名里的字眼带偏。
+    // 只抹掉第一个书名号：后面的书名号是论文集名等容器题名，是识别会议论文的主要线索
+    const keywordText = text.replace(/《[^》]*》/, '');
+    if (/学位论文|硕士论文|博士论文/.test(keywordText)) return 'thesis';
+    if (/会议|论文集/.test(keywordText)) return 'conference';
+    if (/档案|卷宗|编号/.test(keywordText)) return 'archive';
   } else {
     // APA/英文期刊特征
     if (/\(\d{4}\)\.\s/.test(text) || /jstor\.org/.test(text)) return 'journal';
@@ -381,6 +437,18 @@ function inferAncientSubType(text: string): Citation['ancientSubType'] {
 }
 
 // ─── 中文解析 ────────────────────────────────────────────────────
+
+// 出版地对这些类型有意义；期刊、学位论文、电子文献等冒号前后是别的内容（如「访问时间：」）
+const PUBLISHABLE_TYPES = new Set<CitationType>(['book', 'chapter', 'conference', 'diary']);
+
+// 紧挨年份的逗号段若以「第」开头或以这些字结尾，是页码、卷期、版次或署名，不是出版社
+const NON_PUBLISHER_SEGMENT = /^第|^\d+([-—–~～]\d+)?$|[页册卷版本译注撰著辑编校理期号]$/;
+
+// 出版社的字面特征：带「出版社/书局…」字样，或以这些字收尾（人民出版社、商务印书馆、…研究所、…大学）
+// 题名后还有别的书名号（析出文献/会议论文）时年份前那一段可能是会议地点，只认前一种
+const PUBLISHER_HINT = /出版社|出版|书局|书店|书社|书馆|公司/;
+const PUBLISHER_ENDING = /[社局店馆司部会心所院厂学]$/;
+
 function parseChineseCitation(text: string, type: CitationType): Partial<Citation> {
   const result: Partial<Citation> = {};
 
@@ -432,10 +500,32 @@ function parseChineseCitation(text: string, type: CitationType): Partial<Citatio
   const issueMatch = text.match(/第(\d+)期/);
   if (issueMatch) result.issue = issueMatch[1];
 
-  const pubMatch = text.match(/([^\s：，。]+)：([^\s：，。]+)/);
-  if (pubMatch && !text.startsWith(pubMatch[0])) {
-    result.publishPlace = result.publishPlace || pubMatch[1];
-    result.publisher = pubMatch[2];
+  // 出版信息只在题名（最后一个书名号）之后找，否则「作者：《题名》」会被当成「出版地：出版社」
+  const titleEnd = text.lastIndexOf('》') + 1 || text.indexOf('：') + 1;
+  const afterTitle = text.slice(titleEnd).replace(/[。.\s]+$/, '');
+
+  if (PUBLISHABLE_TYPES.has(type)) {
+    const pubMatch = /([^\s：，。、]+)：([^\s：，。、]+)/.exec(afterTitle);
+    if (pubMatch) {
+      result.publishPlace = result.publishPlace || pubMatch[1];
+      // 「北京：中华书局2010年版」——版次和年份并写在出版社后面
+      result.publisher = pubMatch[2].replace(/\d{4}年版?$/, '');
+    } else {
+      // 没写出版地时，出版社紧挨在年份前面：「…，北新书局，1948年，第43页。」
+      // 题名后还有别的书名号（析出文献/会议论文）时，年份前那一段可能是会议地点，只认带出版社字样的
+      const segments = afterTitle.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      const yearIdx = segments.findIndex(s => /^\d{4}年?$/.test(s));
+      const candidate = yearIdx > 0 ? segments[yearIdx - 1] : '';
+      const singleTitle = (text.match(/《[^》]*》/g) || []).length <= 1;
+      const inline = segments.map(s => /^(.+?)\s*(\d{4})年版$/.exec(s)).find(Boolean);
+      if (candidate && !/《|》/.test(candidate) && !NON_PUBLISHER_SEGMENT.test(candidate)
+          && (PUBLISHER_HINT.test(candidate) || (singleTitle && PUBLISHER_ENDING.test(candidate)))) {
+        result.publisher = candidate;
+      } else if (inline) {
+        result.publisher = inline[1].trim();
+        result.publishYear = result.publishYear || inline[2];
+      }
+    }
   }
 
   return result;

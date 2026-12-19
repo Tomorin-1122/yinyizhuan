@@ -9,6 +9,7 @@ import { generateId, copyToClipboard, downloadFile } from '../lib/utils'
 import { canConvert, recordConversion, isAdmin, canFetchMetadata, recordMetadataFetch, getFetchMetadataRemaining } from '../lib/access'
 import { useAccessState } from '../lib/use-access'
 import { validateCitation, checkJournalWarnings } from '../lib/validate'
+import { postProcessAncient } from '../lib/ancient-postprocess'
 import { IconCopy, IconDownload, IconCheck, IconLink, IconPaste, IconEdit, IconUpload, IconX, IconSearch, IconLoader, IconChevronDown } from '../components/Icons'
 import { fetchMetadata } from '../lib/metadata-fetcher'
 import { Converter } from 'opencc-js'
@@ -27,58 +28,6 @@ const defaultCitation = (): Citation => ({
   authors: [{ name: '', role: '著' }],
   title: '',
 })
-
-/** 按逗号分隔，但忽略括号内的逗号 */
-function splitIgnoringParens(text: string): string[] {
-  const result: string[] = []
-  let current = ''
-  let depth = 0
-  for (const ch of text) {
-    if (ch === '(' || ch === '（' || ch === '[') { depth++; current += ch; continue }
-    if (ch === ')' || ch === '）' || ch === ']') { depth--; current += ch; continue }
-    if ((ch === ',' || ch === '，') && depth === 0) {
-      if (current.trim()) result.push(current.trim())
-      current = ''
-      continue
-    }
-    current += ch
-  }
-  if (current.trim()) result.push(current.trim())
-  return result
-}
-
-/** 古籍后处理：从 rawText 提取版本、馆藏，从 authors 中分离朝代 */
-function postProcessAncient(c: Citation, raw: string) {
-  // 策略：标题《》之后的内容按逗号分隔
-  // 最后含"藏"的段落 = 馆藏，最后含版本关键词的段落 = 版本
-  // 注意：忽略括号内的逗号（如"明崇禎壬午(十五年, 1642)刊本"）
-  const afterTitle = raw.replace(/^.*》\s*/, '').replace(/[。.]\s*$/, '')
-  const segs = splitIgnoringParens(afterTitle)
-
-  // 馆藏：含"图书馆/博物院/博物馆/档案馆" + 末尾"藏"的段落
-  for (let i = segs.length - 1; i >= 0; i--) {
-    if (/图书馆|博物院|博物馆|档案馆|文献馆|资料馆/.test(segs[i]) && /藏$/.test(segs[i])) {
-      c.archiveLocation = segs[i].replace(/[""「」[]]/g, '')
-      segs.splice(i, 1)
-      break
-    }
-  }
-
-  // 版本：最后一个含版本关键词的段落
-  for (let i = segs.length - 1; i >= 0; i--) {
-    if (/刻本|刊本|抄本|寫本|写本|影印本|活字本|重寫本|稿本|底本|印本|遞修本/.test(segs[i])) {
-      c.ancientEdition = segs[i]
-      break
-    }
-  }
-
-  // 从 authors 中分离朝代："(明)解縉等輯" → dynasty: "明", name: "解縉"
-  c.authors = c.authors.map(a => {
-    const m = /^[（(]([^）)]+)[）)]\s*(.+)$/.exec(a.name)
-    if (m) return { name: m[2].replace(/等.*$/, '').replace(/[撰輯編纂修注疏校译著]+$/, '').trim(), dynasty: m[1].trim(), role: a.role || '撰' }
-    return a
-  })
-}
 
 // 繁简转换：繁体转简体（模块级，无状态纯转换器，无需每次 render 重建）
 const traditionalToSimplified = Converter({ from: 'tw', to: 'cn' })
@@ -201,7 +150,7 @@ export default function ConvertPage() {
 
     setCitation(c)
     setMode('manual')
-    if (parsed.type === 'ancient') {
+    if (c.type === 'ancient') {
       showToast(isDianjin ? '已从典津识别古籍，请核对版本和馆藏信息' : '已识别为古籍，请核对版本和馆藏信息后转换')
     } else if (/出版社[:：]/.test(simplifiedText) && /出版年[:：]/.test(simplifiedText)) {
       showToast('已解析豆瓣图书信息，请补充"出版地点"后转换')
