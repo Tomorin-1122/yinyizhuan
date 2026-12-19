@@ -20,43 +20,8 @@ interface AncientBook {
   number?: string     // 编号（华中地方第XXX号）
 }
 
-// 生成《历史研究》格式引用
-function generateCitation(book: AncientBook, volumeNum?: string): string {
-  const parts: string[] = []
-  
-  // 责任者
-  if (book.authors.length > 0) {
-    const authorParts = book.authors.map(a => {
-      const dynasty = a.dynasty ? `(${a.dynasty})` : ''
-      return `${dynasty}${a.name}${a.role}`
-    })
-    parts.push(authorParts.join('，') + '：')
-  }
-  
-  // 题名 + 卷次
-  let titlePart = `《${book.title}》`
-  if (volumeNum) titlePart += `卷${volumeNum}`
-  parts.push(titlePart)
-  
-  // 丛书 + 册数
-  if (book.series) {
-    let seriesPart = `《${book.series}》`
-    if (book.volumes?.start) seriesPart += `第${book.volumes.start}册`
-    parts.push(seriesPart)
-  }
-  
-  // 出版信息
-  if (book.publisher) {
-    const years = book.publishYear?.match(/\d{4}/g)
-    const year = years ? years[years.length - 1] : ''
-    parts.push(`台北：${book.publisher}${year ? `，${year}年` : ''}`)
-  }
-  
-  return parts.join('，') + '。'
-}
-
 interface AncientBookSearchProps {
-  onSelect: (book: AncientBook, citation: string) => void
+  onSelect: (book: AncientBook) => void
 }
 
 export default function AncientBookSearch({ onSelect }: AncientBookSearchProps) {
@@ -136,8 +101,7 @@ export default function AncientBookSearch({ onSelect }: AncientBookSearchProps) 
   function handleSelect(book: AncientBook) {
     setQuery(book.title)
     setShowResults(false)
-    const citation = generateCitation(book)
-    onSelect(book, citation)
+    onSelect(book)
   }
 
   // 作者显示

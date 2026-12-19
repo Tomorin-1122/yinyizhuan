@@ -1,8 +1,9 @@
-import { getTrialRemaining, getFetchMetadataRemaining } from '../lib/access'
-import { useAccessState } from '../lib/use-access'
+import { isUnlocked, getRemainingCount, getTrialRemaining, getFetchMetadataRemaining } from '../lib/access'
 
+// localStorage 就是事实源：每次渲染直接读取，父组件在转换/抓取/解锁后重渲即可刷新
 export default function AccessQuotaDisplay() {
-  const { unlocked, remaining } = useAccessState()
+  const unlocked = isUnlocked()
+  const remaining = getRemainingCount()
   const fetchRemaining = getFetchMetadataRemaining()
   const trialRemaining = getTrialRemaining()
 

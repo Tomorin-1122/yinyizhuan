@@ -1,5 +1,5 @@
 import { ConversionRecord } from './types';
-import { generateId } from './utils';
+import { generateId, getCitationTypeName, getFormatName } from './utils';
 
 const STORAGE_KEY = 'yinyizhuan_history';
 const MAX_RECORDS = 500;
@@ -72,18 +72,6 @@ export function exportHistoryAsCSV(): string {
   
   return [headers.join(','), ...rows].join('\n');
 }
-
-export function getRecordById(id: string): ConversionRecord | undefined {
-  const history = getHistory();
-  return history.find(r => r.id === id);
-}
-
-// Internal helper functions or moved to utils?
-// I'll put them here for simplicity or import them if I create utils first.
-// The prompt says "import from ./types", but these helper names are in utils.ts as well.
-// I'll define them in utils.ts and import here.
-
-import { getCitationTypeName, getFormatName } from './utils';
 
 // ─── 标签组 ───────────────────────────────────────────────────────
 const TAG_GROUP_KEY = 'yinyizhuan_tag_groups';

@@ -1,16 +1,5 @@
 import { Citation } from './types'
 
-export interface FieldError {
-  field: string
-  message: string
-}
-
-export function validateCitation(_c: Citation): FieldError[] {
-  // 不再阻止转换，所有验证改为提醒
-  void _c
-  return []
-}
-
 // 检查期刊是否缺少作者或题名（仅提醒，不阻止转换）
 export function checkJournalWarnings(c: Citation): string[] {
   const warnings: string[] = []

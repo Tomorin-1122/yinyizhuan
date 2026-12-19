@@ -44,10 +44,6 @@ export function getTrialRemaining(): number {
   return Math.max(0, TRIAL_LIMIT - getTrialCount())
 }
 
-export function isTrialExhausted(): boolean {
-  return !isUnlocked() && getTrialCount() >= TRIAL_LIMIT
-}
-
 function recordTrial(): void {
   const rec = { date: todayStr(), count: getTrialCount() + 1 }
   localStorage.setItem(TRIAL_KEY, JSON.stringify(rec))
@@ -146,8 +142,3 @@ export function recordMetadataFetch(): void {
   rec.count += 1
   localStorage.setItem(ISBN_DAILY_KEY, JSON.stringify(rec))
 }
-
-/**
- * 获取 ISBN 每日限额值（用于提示文案）
- */
-export const ISBN_DAILY_QUOTA = ISBN_DAILY_LIMIT

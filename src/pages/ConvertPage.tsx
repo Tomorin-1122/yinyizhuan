@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useReducer } from 'react'
 import { Citation, TargetFormat, FORMAT_LIST, Author } from '../lib/types'
 import { formatCitation } from '../lib/formatters'
 import { parseCitationText } from '../lib/parser'
@@ -7,8 +7,7 @@ import { parseRIS } from '../lib/ris-parser'
 import { addRecord } from '../lib/storage'
 import { generateId, copyToClipboard, downloadFile } from '../lib/utils'
 import { canConvert, recordConversion, isAdmin, canFetchMetadata, recordMetadataFetch, getFetchMetadataRemaining } from '../lib/access'
-import { useAccessState } from '../lib/use-access'
-import { validateCitation, checkJournalWarnings } from '../lib/validate'
+import { checkJournalWarnings } from '../lib/validate'
 import { postProcessAncient } from '../lib/ancient-postprocess'
 import { IconCopy, IconDownload, IconCheck, IconLink, IconPaste, IconEdit, IconUpload, IconX, IconSearch, IconLoader, IconChevronDown } from '../components/Icons'
 import { fetchMetadata } from '../lib/metadata-fetcher'
@@ -54,31 +53,19 @@ export default function ConvertPage() {
   const [parsedItems, setParsedItems] = useState<Partial<Citation>[]>([])
   const [toast, setToast] = useState('')
   const [fetchLoading, setFetchLoading] = useState(false)
-  const { refresh: refreshAccess } = useAccessState()
+  // 转换/抓取/解锁后强制重渲一次，让额度显示从 localStorage 重新读取
+  const [, refreshQuota] = useReducer((n: number) => n + 1, 0)
 
   const showToast = (msg: string) => {
     setToast(msg)
     setTimeout(() => setToast(''), 2000)
   }
 
-  // P3-2: 输入校验（点转换后才显示）
-  const [showErrors, setShowErrors] = useState(false)
-  const fieldErrors = useMemo(() => validateCitation(citation), [citation])
-  const displayErrors = showErrors ? fieldErrors : []
-
   // P3-3: 重置确认
   const [showResetConfirm, setShowResetConfirm] = useState(false)
   const isFormEmpty = !citation.title.trim() && citation.authors.every(a => !a.name.trim())
 
   const handleConvert = useCallback(() => {
-    // P3-2: 转换前校验
-    const errors = validateCitation(citation)
-    if (errors.length > 0) {
-      setShowErrors(true)
-      showToast(`有 ${errors.length} 个字段需要修正`)
-      return
-    }
-    setShowErrors(false)
     // 期刊作者/题名未填写提醒（不阻止转换）
     const warnings = checkJournalWarnings(citation)
     if (warnings.length > 0) {
@@ -97,7 +84,7 @@ export default function ConvertPage() {
     setResult(output)
     setShowPages(false)
     recordConversion()
-    refreshAccess()
+    refreshQuota()
     const newId = generateId()
     setLastRecordId(newId)
     addRecord({
@@ -112,7 +99,7 @@ export default function ConvertPage() {
     if (citation.notes?.includes('出版者不详')) {
       showToast('⚠️ 该会议论文出版者不详，请手动填写出版社和出版地')
     }
-  }, [citation, targetFormat, refreshAccess])
+  }, [citation, targetFormat, refreshQuota])
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(displayedResult)
@@ -194,7 +181,7 @@ export default function ConvertPage() {
 
     if (result.success && result.data) {
       recordMetadataFetch()
-      refreshAccess()
+      refreshQuota()
 
       const c = { ...defaultCitation(), ...result.data, id: generateId() } as Citation
       if (!c.authors || c.authors.length === 0) c.authors = [{ name: '' }]
@@ -252,7 +239,8 @@ export default function ConvertPage() {
     // 古籍后处理
     if (item.type === 'ancient' && item.rawText) {
       postProcessAncient(c, item.rawText)
-    }setCitation(c)
+    }
+    setCitation(c)
     setParsedItems([])
     setMode('manual')
   }
@@ -307,7 +295,6 @@ export default function ConvertPage() {
     setUrlInput('')
     setParsedItems([])
     setShowResetConfirm(false)
-    setShowErrors(false)
   }
 
   const modeButtons: { mode: InputMode; icon: typeof IconEdit; label: string }[] = [
@@ -328,7 +315,7 @@ export default function ConvertPage() {
       <InviteModal
         open={showInvite}
         onClose={() => setShowInvite(false)}
-        onSuccess={refreshAccess}
+        onSuccess={refreshQuota}
         onToast={showToast}
       />
 
@@ -451,7 +438,6 @@ export default function ConvertPage() {
           {mode === 'manual' && (
             <ManualForm
               citation={citation}
-              errors={displayErrors}
               updateField={updateField}
               updateAuthor={updateAuthor}
               addAuthor={addAuthor}

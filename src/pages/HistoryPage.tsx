@@ -8,64 +8,8 @@ import {
 } from '../lib/storage'
 import { copyToClipboard, downloadFile, formatTimestamp, getCitationTypeName, getFormatName } from '../lib/utils'
 import { exportSelectedAsWord } from '../lib/export-word'
-import { IconCopy, IconTrash, IconDownload, IconCheck, IconFile, IconRepeat } from '../components/Icons'
+import { IconCopy, IconTrash, IconDownload, IconCheck, IconFile, IconRepeat, IconSearch, IconCalendar, IconFilter, IconTag, IconEdit, IconPlus, IconX } from '../components/Icons'
 import { processBookTitleMarks } from '../lib/formatters/lsyj'
-
-function IconSearch({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-    </svg>
-  )
-}
-
-function IconCalendar({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
-    </svg>
-  )
-}
-
-function IconFilter({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-    </svg>
-  )
-}
-
-function IconTag({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" />
-    </svg>
-  )
-}
-
-function IconPencil({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-    </svg>
-  )
-}
-
-function IconPlus({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-    </svg>
-  )
-}
-
-function IconX({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  )
-}
 
 // 标签组 Word 导出（带编号）
 function exportGroupAsWord(group: TagGroup, records: ConversionRecord[]) {
@@ -241,7 +185,7 @@ function NoteEditor({ initialNote, onSave }: { initialNote?: string; onSave: (no
         onClick={() => setEditing(true)}
         className="text-xs text-ink-400 dark:text-gray-500 hover:text-ink-700 dark:hover:text-gray-300 flex items-center gap-1 mt-1.5 transition-colors"
       >
-        <IconPencil className="w-3 h-3" />
+        <IconEdit className="w-3 h-3" />
         添加备注
       </button>
     )
@@ -255,7 +199,7 @@ function NoteEditor({ initialNote, onSave }: { initialNote?: string; onSave: (no
           onClick={() => setEditing(true)}
           className="opacity-0 group-hover:opacity-100 text-ink-400 hover:text-ink-700 transition-all"
         >
-          <IconPencil className="w-3 h-3" />
+          <IconEdit className="w-3 h-3" />
         </button>
       </div>
     )
@@ -508,13 +452,14 @@ const [analyzeResult, setAnalyzeResult] = useState<AnalyzeResultData | null>(nul
   }
 
   const searchByTag = (keyword: string) => {
-    // 日期格式 "2024年6月" → 设置月份筛选
+    // 日期格式 "2024年6月" → 筛选整个月（日期输入框只接受完整的 YYYY-MM-DD）
     const monthMatch = /^(\d{4})年(\d{1,2})月$/.exec(keyword)
     if (monthMatch) {
       const y = monthMatch[1]
       const m = monthMatch[2].padStart(2, '0')
-      setSearchDateFrom(`${y}-${m}`)
-      setSearchDateTo(`${y}-${m}`)
+      const lastDay = new Date(Number(y), Number(m), 0).getDate()
+      setSearchDateFrom(`${y}-${m}-01`)
+      setSearchDateTo(`${y}-${m}-${String(lastDay).padStart(2, '0')}`)
       setSearchKeyword('')
       return
     }
@@ -870,7 +815,7 @@ const [analyzeResult, setAnalyzeResult] = useState<AnalyzeResultData | null>(nul
                           className="btn-ghost px-2 py-1 text-xs"
                           title="编辑"
                         >
-                          <IconPencil className="w-3.5 h-3.5" />
+                          <IconEdit className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleDeleteGroup(g.id)}

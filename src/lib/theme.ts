@@ -41,17 +41,3 @@ function applyTheme(mode: ThemeMode): void {
 export function initTheme(): void {
   applyTheme(getTheme())
 }
-
-/** 监听系统主题变化 */
-export function watchSystemTheme(onChange: (mode: ThemeMode) => void): () => void {
-  const mql = window.matchMedia('(prefers-color-scheme: dark)')
-  const handler = (e: MediaQueryListEvent) => {
-    if (!localStorage.getItem(THEME_KEY)) {
-      const mode = e.matches ? 'dark' : 'light'
-      applyTheme(mode)
-      onChange(mode)
-    }
-  }
-  mql.addEventListener('change', handler)
-  return () => mql.removeEventListener('change', handler)
-}
