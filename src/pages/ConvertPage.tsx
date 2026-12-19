@@ -33,7 +33,8 @@ let traditionalToSimplified: ConvertText | null = null
 
 async function toSimplified(text: string): Promise<string> {
   if (!traditionalToSimplified) {
-    const { Converter } = await import('opencc-js/t2cn')
+    // 用仓库内自带的副本：Vercel 上 node_modules/opencc-js 没有 dist/（见 t2cn.js 文件头）
+    const { Converter } = await import('../lib/opencc/t2cn')
     traditionalToSimplified = Converter({ from: 'tw', to: 'cn' })
   }
   return traditionalToSimplified(text)
