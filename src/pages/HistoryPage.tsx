@@ -73,7 +73,7 @@ function exportGroupAsWord(group: TagGroup, records: ConversionRecord[]) {
     .map((id, i) => ({ record: records.find(r => r.id === id), index: i + 1 }))
     .filter(item => item.record) as { record: ConversionRecord; index: number }[]
 
-  if (groupRecords.length === 0) return
+  if (groupRecords.length === 0) return Promise.resolve('empty' as const)
 
   const selectedSet = new Set(groupRecords.map(item => item.record.id))
   // 复用 exportSelectedAsWord，用编号前缀重新构造 result 文本
@@ -82,7 +82,7 @@ function exportGroupAsWord(group: TagGroup, records: ConversionRecord[]) {
     result: `[${index}] ${record.result}`,
   }))
   const fakeRecords = [...numberedRecords, ...records.filter(r => !selectedSet.has(r.id))]
-  exportSelectedAsWord(fakeRecords, selectedSet)
+  return exportSelectedAsWord(fakeRecords, selectedSet)
 }
 
 // 添加到标签组的下拉组件
@@ -586,15 +586,17 @@ const [analyzeResult, setAnalyzeResult] = useState<AnalyzeResultData | null>(nul
     showToast('已导出 CSV')
   }
 
-  const handleExportWord = () => {
+  const handleExportWord = async () => {
     if (selected.size === 0) { showToast('请先勾选要导出的记录'); return }
-    exportSelectedAsWord(records, selected)
-    showToast(`已导出 ${selected.size} 条到 Word`)
+    const status = await exportSelectedAsWord(records, selected)
+    if (status === 'ok') showToast(`已导出 ${selected.size} 条到 Word`)
+    else if (status === 'error') showToast('导出失败，请重试')
   }
 
-  const handleExportGroupWord = (group: TagGroup) => {
-    exportGroupAsWord(group, records)
-    showToast(`已导出标签组"${group.name}"到 Word`)
+  const handleExportGroupWord = async (group: TagGroup) => {
+    const status = await exportGroupAsWord(group, records)
+    if (status === 'ok') showToast(`已导出标签组"${group.name}"到 Word`)
+    else if (status === 'error') showToast('导出失败，请重试')
   }
 
   const handleAddToGroup = (recordId: string, groupId: string) => {

@@ -3,21 +3,34 @@
  * 使用 docx 库生成格式化的引用列表
  */
 
-import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } from 'docx'
+import type { Paragraph as DocxParagraph } from 'docx'
 import { ConversionRecord } from './types'
 import { getCitationTypeName, getFormatName } from './utils'
 
 /**
  * 将选中的历史记录导出为 Word 文件
+ * docx 库只在导出时加载，不占首屏包体
+ * 返回 'ok'（已下载）| 'empty'（没有可导出的记录）| 'error'（加载或生成失败）
  */
-export function exportSelectedAsWord(
+export async function exportSelectedAsWord(
   records: ConversionRecord[],
   selectedIds: Set<string>
-): void {
+): Promise<'ok' | 'empty' | 'error'> {
   const selected = records.filter(r => selectedIds.has(r.id))
-  if (selected.length === 0) return
+  if (selected.length === 0) return 'empty'
 
-  const children: Paragraph[] = []
+  try {
+    return await buildAndDownload(selected, await import('docx'))
+  } catch (e) {
+    console.error('Word export failed:', e)
+    return 'error'
+  }
+}
+
+async function buildAndDownload(selected: ConversionRecord[], docx: typeof import('docx')): Promise<'ok'> {
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = docx
+
+  const children: DocxParagraph[] = []
 
   // 标题
   children.push(
@@ -145,12 +158,12 @@ export function exportSelectedAsWord(
     }],
   })
 
-  Packer.toBlob(doc).then(blob => {
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `引易转_引用_${Date.now()}.docx`
-    a.click()
-    URL.revokeObjectURL(url)
-  })
+  const blob = await Packer.toBlob(doc)
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `引易转_引用_${Date.now()}.docx`
+  a.click()
+  URL.revokeObjectURL(url)
+  return 'ok'
 }

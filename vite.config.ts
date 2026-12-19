@@ -5,11 +5,6 @@ import path from 'path'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  resolve: {
-    alias: {
-      'opencc-js': path.resolve(__dirname, 'src/lib/opencc/full.js'),
-    },
-  },
   build: {
     rollupOptions: {
       input: {

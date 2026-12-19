@@ -12,7 +12,7 @@ import { validateCitation, checkJournalWarnings } from '../lib/validate'
 import { postProcessAncient } from '../lib/ancient-postprocess'
 import { IconCopy, IconDownload, IconCheck, IconLink, IconPaste, IconEdit, IconUpload, IconX, IconSearch, IconLoader, IconChevronDown } from '../components/Icons'
 import { fetchMetadata } from '../lib/metadata-fetcher'
-import { Converter } from 'opencc-js'
+import type { ConvertText } from 'opencc-js'
 import ManualForm from '../components/ManualForm'
 import InviteModal from '../components/InviteModal'
 import FileUploadArea from '../components/FileUploadArea'
@@ -29,8 +29,16 @@ const defaultCitation = (): Citation => ({
   title: '',
 })
 
-// 繁简转换：繁体转简体（模块级，无状态纯转换器，无需每次 render 重建）
-const traditionalToSimplified = Converter({ from: 'tw', to: 'cn' })
+// 繁简转换：繁体转简体（无状态纯转换器，首次用到时加载词典后常驻）
+let traditionalToSimplified: ConvertText | null = null
+
+async function toSimplified(text: string): Promise<string> {
+  if (!traditionalToSimplified) {
+    const { Converter } = await import('opencc-js/t2cn')
+    traditionalToSimplified = Converter({ from: 'tw', to: 'cn' })
+  }
+  return traditionalToSimplified(text)
+}
 
 export default function ConvertPage() {
   const [mode, setMode] = useState<InputMode>('manual')
@@ -127,11 +135,12 @@ export default function ConvertPage() {
 
   const displayedResult = showPages ? getResultWithPages() : result
 
-  const handleParse = () => {
+  const handleParse = async () => {
     if (!pasteText.trim()) return
     const isDianjin = pasteText.includes('【典津古籍】')
     const cleanedText = isDianjin ? pasteText.replace('【典津古籍】', '').trim() : pasteText
-    const simplifiedText = traditionalToSimplified(cleanedText)
+    // 词典加载失败时按原文解析，不阻断流程
+    const simplifiedText = await toSimplified(cleanedText).catch(() => cleanedText)
     const parsed = parseCitationText(simplifiedText)
     const c = { ...defaultCitation(), ...parsed, id: generateId() } as Citation
     if (!c.authors || c.authors.length === 0) c.authors = [{ name: '' }]
